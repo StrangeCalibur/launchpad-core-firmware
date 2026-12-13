@@ -7,22 +7,47 @@ use crate::driver;
 use crate::sys::midi::MidiPort;
 use crate::sys::{led, settings};
 
-pub struct ProgrammerApp;
+pub struct ProgrammerApp {
+    down: [bool; 100],
+    rotation: crate::sys::rotation::Rotation,
+}
 
 impl ProgrammerApp {
     pub const fn new() -> Self {
-        Self
+        Self {
+            down: [false; 100],
+            rotation: crate::sys::rotation::Rotation::Default,
+        }
     }
 }
 
 impl App for ProgrammerApp {
     fn on_enter(&mut self) {
+        self.rotation = crate::sys::rotation::get();
+        crate::sys::rotation::set(crate::sys::rotation::Rotation::Default);
         led::clear();
     }
 
-    fn on_exit(&mut self) {}
+    fn on_exit(&mut self) {
+        for index in 0..100 {
+            if self.down[index] {
+                let status = if index % 10 == 9 || index >= 90 {
+                    0xb0
+                } else {
+                    0x90
+                };
+                driver::send_midi(MidiPort::Midi, &[status, index as u8, 0]);
+            }
+        }
+        self.down.fill(false);
+        crate::sys::rotation::set(self.rotation);
+    }
 
     fn on_surface(&mut self, event: SurfaceEvent) {
+        if event.index as usize >= self.down.len() {
+            return;
+        }
+        self.down[event.index as usize] = event.pressed;
         let velocity = if event.pressed {
             if settings::with(|s| s.velocity_enabled) != 0 {
                 event.value.min(127)
@@ -33,7 +58,18 @@ impl App for ProgrammerApp {
             0
         };
 
-        driver::send_midi(MidiPort::Midi, &[0x90, event.index, velocity]);
+        driver::send_midi(
+            MidiPort::Midi,
+            &[
+                if event.index % 10 == 9 || event.index >= 90 {
+                    0xb0
+                } else {
+                    0x90
+                },
+                event.index,
+                velocity,
+            ],
+        );
     }
 
     fn on_midi(&mut self, event: MidiEvent) {

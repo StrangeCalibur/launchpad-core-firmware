@@ -114,6 +114,10 @@ pub fn handle_modern(data: &[u8], device_id: u8) -> bool {
                 if index + 2 > data.len() - 1 {
                     break;
                 }
+                let a = crate::sys::led::novation_rgb(data[index + 1]);
+                let b = crate::sys::led::novation_rgb(data[index]);
+                crate::sys::led::set_rgb(led_index, a[0], a[1], a[2]);
+                crate::sys::led::flash_rgb(led_index, b[0], b[1], b[2]);
                 index += 2;
             }
 
@@ -121,6 +125,8 @@ pub fn handle_modern(data: &[u8], device_id: u8) -> bool {
                 if index + 1 > data.len() - 1 {
                     break;
                 }
+                let c = crate::sys::led::novation_rgb(data[index]);
+                crate::sys::led::pulse_rgb(led_index, c[0], c[1], c[2]);
                 index += 1;
             }
 
@@ -128,9 +134,9 @@ pub fn handle_modern(data: &[u8], device_id: u8) -> bool {
                 if index + 3 > data.len() - 1 {
                     break;
                 }
-                let r = data[index] & 0x3f;
-                let g = data[index + 1] & 0x3f;
-                let b = data[index + 2] & 0x3f;
+                let r = ((data[index] as u16 * 63 + 63) / 127) as u8;
+                let g = ((data[index + 1] as u16 * 63 + 63) / 127) as u8;
+                let b = ((data[index + 2] as u16 * 63 + 63) / 127) as u8;
                 index += 3;
                 crate::sys::led::set_rgb(led_index, r, g, b);
             }
@@ -238,9 +244,9 @@ pub fn handle_legacy(
                             if index + 2 >= data.len() - 1 {
                                 return true;
                             }
-                            let r = data[index] & 0x3f;
-                            let g = data[index + 1] & 0x3f;
-                            let b = data[index + 2] & 0x3f;
+                            let r = ((data[index] as u16 * 63 + 63) / 127) as u8;
+                            let g = ((data[index + 1] as u16 * 63 + 63) / 127) as u8;
+                            let b = ((data[index + 2] as u16 * 63 + 63) / 127) as u8;
                             index += 3;
 
                             if let Some(led_index) = map_grid(row, col) {
@@ -255,9 +261,9 @@ pub fn handle_legacy(
                             if index + 2 >= data.len() - 1 {
                                 return true;
                             }
-                            let r = data[index] & 0x3f;
-                            let g = data[index + 1] & 0x3f;
-                            let b = data[index + 2] & 0x3f;
+                            let r = ((data[index] as u16 * 63 + 63) / 127) as u8;
+                            let g = ((data[index + 1] as u16 * 63 + 63) / 127) as u8;
+                            let b = ((data[index + 2] as u16 * 63 + 63) / 127) as u8;
                             index += 3;
 
                             if let Some(led_index) = map_grid(row, col) {

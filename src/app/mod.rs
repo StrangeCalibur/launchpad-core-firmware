@@ -10,6 +10,7 @@ pub mod palette_editor;
 pub mod performance;
 pub mod programmer;
 pub mod setup;
+pub mod tandem;
 
 pub use crate::sys::midi::MidiPort;
 pub use apptrait::App;
@@ -25,4 +26,5 @@ pub enum AppId {
     Programmer,
     Daw,
     PaletteEditor,
+    Tandem,
 }

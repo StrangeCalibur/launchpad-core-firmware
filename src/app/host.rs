@@ -29,6 +29,7 @@ pub struct AppHost {
     performance: PerformanceApp,
     programmer: ProgrammerApp,
     daw: DawApp,
+    tandem: crate::app::tandem::TandemApp,
     pending_host_switch: Option<AppId>,
     palette_editor: PaletteEditorApp,
     #[cfg(feature = "no-setup-btn")]
@@ -50,6 +51,7 @@ impl AppHost {
             performance: PerformanceApp::new(),
             programmer: ProgrammerApp::new(),
             daw: DawApp::new(),
+            tandem: crate::app::tandem::TandemApp::new(),
             pending_host_switch: None,
             palette_editor: PaletteEditorApp::new(),
             previous_app: current,
@@ -71,6 +73,7 @@ impl AppHost {
             AppId::Performance => &mut self.performance,
             AppId::Programmer => &mut self.programmer,
             AppId::Daw => &mut self.daw,
+            AppId::Tandem => &mut self.tandem,
             AppId::PaletteEditor => &mut self.palette_editor,
         }
     }
@@ -128,7 +131,7 @@ impl AppHost {
 
     // DAW follows physical labels; Setup rotates only its main grid.
     fn to_canonical_index(&self, raw_index: u8) -> u8 {
-        if self.current == AppId::Daw {
+        if matches!(self.current, AppId::Daw | AppId::Programmer | AppId::Tandem) {
             raw_index
         } else if self.current == AppId::Setup {
             rotation::to_canonical_grid_only(raw_index)
@@ -170,6 +173,34 @@ impl AppHost {
 
     #[inline(never)]
     pub fn receive_sysex(&mut self, port: MidiPort, data: &[u8]) {
+        #[cfg(feature = "launchpad-x")]
+        if data.starts_with(&[0xf0, 0, 0x20, 0x29, 2, 0x0c, 0x0e]) {
+            if data == [0xf0, 0, 0x20, 0x29, 2, 0x0c, 0x0e, 0xf7] {
+                crate::driver::send_midi(
+                    port,
+                    &[
+                        0xf0,
+                        0,
+                        0x20,
+                        0x29,
+                        2,
+                        0x0c,
+                        0x0e,
+                        (self.current == AppId::Programmer) as u8,
+                        0xf7,
+                    ],
+                );
+                return;
+            }
+            if data.len() == 9 && data[8] == 0xf7 && data[7] <= 1 {
+                self.request_host_switch(if data[7] == 1 {
+                    AppId::Programmer
+                } else {
+                    AppId::Tandem
+                });
+                return;
+            }
+        }
         if port == MidiPort::Daw {
             if sysex::device_inquiry::execute(self.current, port, data)
                 || sysex::version_inquiry::execute(self.current, port, data)
@@ -257,7 +288,7 @@ impl AppHost {
 
     #[cfg(feature = "no-setup-btn")]
     fn handle_setup_hold_button(&mut self, event: &SurfaceEvent) -> bool {
-        if event.index != SETUP_HOLD_BUTTON_INDEX {
+        if self.current == AppId::Programmer || event.index != SETUP_HOLD_BUTTON_INDEX {
             return false;
         }
 

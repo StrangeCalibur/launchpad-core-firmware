@@ -160,6 +160,7 @@ impl Page for InitPage {
 
         self.text.draw();
         led::set(57, 0x100000);
+        led::set(14, 0xfc7dba);
         self.draw_mode_selector();
         self.draw_palette_selector();
     }
@@ -176,6 +177,10 @@ impl Page for InitPage {
             }
             PERFORMANCE_BUTTON => {
                 self.selected_mode = Some(AppId::Performance);
+                self.draw_mode_selector();
+            }
+            14 => {
+                self.selected_mode = Some(AppId::Tandem);
                 self.draw_mode_selector();
             }
             PROGRAMMER_BUTTON => {

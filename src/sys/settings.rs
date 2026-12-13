@@ -15,15 +15,16 @@ const BASIC_SETTINGS_SIZE: usize = 7;
 const PALETTE_OFFSET: usize = SETTINGS_DATA_OFFSET + BASIC_SETTINGS_SIZE;
 const CUSTOM_PALETTE_BYTES: usize = 3 * 3 * 128;
 const SETTINGS_WIRE_SIZE: usize = PALETTE_OFFSET + CUSTOM_PALETTE_BYTES;
+const STORAGE_SIZE: usize = SETTINGS_WIRE_SIZE + 12;
 
 #[cfg(feature = "launchpad-pro-mk3")]
 const _: () = assert!(
-    SETTINGS_WIRE_SIZE
-        <= crate::sys::driver::common::storage::external::SETTINGS_SIZE as usize
+    SETTINGS_WIRE_SIZE <= crate::sys::driver::common::storage::external::SETTINGS_SIZE as usize
 );
 
 #[derive(Copy, Clone)]
 pub struct Settings {
+    pub tandem: [u8; 4],
     pub brightness: u8,
     pub velocity_enabled: u8,
     pub velocity_curve: u8,
@@ -37,10 +38,11 @@ pub struct Settings {
 impl Settings {
     pub const fn empty() -> Self {
         Self {
+            tandem: [0, 0, 3, 7],
             brightness: 0,
-            velocity_enabled: 0,
+            velocity_enabled: 1,
             velocity_curve: 0,
-            aftertouch_mode: 0,
+            aftertouch_mode: 1,
             aftertouch_curve: 0,
             palette: 0,
             mirror_enabled: 0,
@@ -50,10 +52,11 @@ impl Settings {
 
     pub const fn defaults() -> Self {
         Self {
+            tandem: [0, 0, 3, 7],
             brightness: 7,
-            velocity_enabled: 0,
+            velocity_enabled: 1,
             velocity_curve: 1,
-            aftertouch_mode: 0,
+            aftertouch_mode: 1,
             aftertouch_curve: 0,
             palette: 0,
             mirror_enabled: 0,
@@ -62,6 +65,10 @@ impl Settings {
     }
 
     fn sanitize(&mut self) {
+        self.tandem[0] %= 12;
+        self.tandem[1] %= 3;
+        self.tandem[2] = self.tandem[2].min(8);
+        self.tandem[3] = self.tandem[3].clamp(1, 8);
         if self.brightness > 7 {
             self.brightness = 7;
         }
@@ -132,6 +139,12 @@ impl Settings {
             }
         }
 
+        if out.len() >= STORAGE_SIZE {
+            out[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 4].copy_from_slice(b"TND1");
+            out[SETTINGS_WIRE_SIZE + 4..SETTINGS_WIRE_SIZE + 8].copy_from_slice(&self.tandem);
+            let crc = crc32(&out[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 8]);
+            out[SETTINGS_WIRE_SIZE + 8..STORAGE_SIZE].copy_from_slice(&crc.to_le_bytes());
+        }
         let crc = crc32(&out[SETTINGS_DATA_OFFSET..SETTINGS_WIRE_SIZE]);
         out[SETTINGS_CRC_OFFSET..SETTINGS_DATA_OFFSET].copy_from_slice(&crc.to_le_bytes());
     }
@@ -157,6 +170,16 @@ impl Settings {
             }
         }
 
+        if input.len() >= STORAGE_SIZE
+            && &input[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 4] == b"TND1"
+        {
+            let crc = crc32(&input[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 8]);
+            if input[SETTINGS_WIRE_SIZE + 8..STORAGE_SIZE] == crc.to_le_bytes() {
+                settings
+                    .tandem
+                    .copy_from_slice(&input[SETTINGS_WIRE_SIZE + 4..SETTINGS_WIRE_SIZE + 8]);
+            }
+        }
         settings.sanitize();
         settings
     }
@@ -191,14 +214,11 @@ pub fn update(f: impl FnOnce(&mut Settings)) {
 pub fn load() {
     // Device drivers may need to move settings away from storage owned by the
     // stock firmware before the normal logical settings mapping is accessed.
-    driver::prepare_settings_storage(SETTINGS_WIRE_SIZE, validate_wire_image);
+    driver::prepare_settings_storage(STORAGE_SIZE, validate_wire_image);
 
     let flash_size = driver::flash_size() as usize;
-    let read_len = min_usize(
-        min_usize(flash_size, SETTINGS_FLASH_SIZE),
-        SETTINGS_WIRE_SIZE,
-    );
-    let mut buf = [0xff; SETTINGS_WIRE_SIZE];
+    let read_len = min_usize(min_usize(flash_size, SETTINGS_FLASH_SIZE), STORAGE_SIZE);
+    let mut buf = [0xff; STORAGE_SIZE];
 
     if read_len != 0 {
         driver::read_flash(0, &mut buf[..read_len]);
@@ -231,15 +251,12 @@ pub fn load() {
 
 pub fn save() {
     let flash_size = driver::flash_size() as usize;
-    let write_len = min_usize(
-        min_usize(flash_size, SETTINGS_FLASH_SIZE),
-        SETTINGS_WIRE_SIZE,
-    );
+    let write_len = min_usize(min_usize(flash_size, SETTINGS_FLASH_SIZE), STORAGE_SIZE);
     if write_len == 0 {
         return;
     }
 
-    let mut buf = [0; SETTINGS_WIRE_SIZE];
+    let mut buf = [0; STORAGE_SIZE];
     with(|settings| settings.encode(&mut buf));
     driver::write_flash(0, &buf[..write_len]);
 }

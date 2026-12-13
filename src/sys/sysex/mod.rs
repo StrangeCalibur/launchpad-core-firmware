@@ -24,7 +24,9 @@ pub fn execute(app: AppId, port: MidiPort, data: &[u8]) -> bool {
         return true;
     }
 
-    if app == AppId::Performance && (fastled::execute(app, port, data) || led_control::execute(app, port, data)) {
+    if matches!(app, AppId::Performance | AppId::Programmer)
+        && (fastled::execute(app, port, data) || led_control::execute(app, port, data))
+    {
         return true;
     }
 

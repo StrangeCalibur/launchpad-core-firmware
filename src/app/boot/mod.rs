@@ -67,7 +67,11 @@ impl App for BootApp {
 
     fn on_tick(&mut self) {
         if self.data.len() < 4 {
-            self.requested_switch = Some(AppId::Performance);
+            self.requested_switch = Some(if cfg!(feature = "launchpad-x") {
+                AppId::Tandem
+            } else {
+                AppId::Performance
+            });
             return;
         }
 
@@ -75,7 +79,8 @@ impl App for BootApp {
         let num_frames = u16::from_le_bytes([self.data[2], self.data[3]]);
 
         while self.frame_index < num_frames && self.offset + 3 <= self.data.len() {
-            let frame_tick = u16::from_le_bytes([self.data[self.offset], self.data[self.offset + 1]]);
+            let frame_tick =
+                u16::from_le_bytes([self.data[self.offset], self.data[self.offset + 1]]);
             if frame_tick > self.tick {
                 break;
             }
@@ -128,7 +133,11 @@ impl App for BootApp {
         }
 
         if self.tick >= end_tick {
-            self.requested_switch = Some(AppId::Performance);
+            self.requested_switch = Some(if cfg!(feature = "launchpad-x") {
+                AppId::Tandem
+            } else {
+                AppId::Performance
+            });
             return;
         }
 

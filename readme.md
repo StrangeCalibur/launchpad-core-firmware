@@ -1,3 +1,7 @@
+## Calidaw Tandem fork
+
+See [Tandem controls, build and verification](TANDEM.md) for this Launchpad X firmware.
+
 <div align="center">
   <a href="https://fw.anthonyhfm.dev">
     <img src="header.svg" alt="CoreFW Header" width="100%">
