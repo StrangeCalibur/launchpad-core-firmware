@@ -15,16 +15,25 @@ const BASIC_SETTINGS_SIZE: usize = 7;
 const PALETTE_OFFSET: usize = SETTINGS_DATA_OFFSET + BASIC_SETTINGS_SIZE;
 const CUSTOM_PALETTE_BYTES: usize = 3 * 3 * 128;
 const SETTINGS_WIRE_SIZE: usize = PALETTE_OFFSET + CUSTOM_PALETTE_BYTES;
-const STORAGE_SIZE: usize = SETTINGS_WIRE_SIZE + 12;
+// One independently checksummed TND1 record per tuning. The active
+// tuning remains at its v1 offset and blank preset records are zero.
+const TUNING_SIZE: usize = 12;
+const PRESETS: usize = 8;
+const DEFAULT_TUNING: [u8; 4] = [0, 0, 3, 11];
+const STORAGE_SIZE: usize = SETTINGS_WIRE_SIZE + TUNING_SIZE * (1 + PRESETS);
+
+fn valid_tuning([root, scale, octave, layout]: [u8; 4]) -> bool {
+    root < 12 && scale < 8 && octave <= 8 && (1..=11).contains(&layout)
+}
 
 #[cfg(feature = "launchpad-pro-mk3")]
-const _: () = assert!(
-    SETTINGS_WIRE_SIZE <= crate::sys::driver::common::storage::external::SETTINGS_SIZE as usize
-);
+const _: () =
+    assert!(STORAGE_SIZE <= crate::sys::driver::common::storage::external::SETTINGS_SIZE as usize);
 
 #[derive(Copy, Clone)]
 pub struct Settings {
     pub tandem: [u8; 4],
+    pub tandem_presets: [[u8; 4]; PRESETS],
     pub brightness: u8,
     pub velocity_enabled: u8,
     pub velocity_curve: u8,
@@ -38,7 +47,8 @@ pub struct Settings {
 impl Settings {
     pub const fn empty() -> Self {
         Self {
-            tandem: [0, 0, 3, 7],
+            tandem: DEFAULT_TUNING,
+            tandem_presets: [[0; 4]; PRESETS],
             brightness: 0,
             velocity_enabled: 1,
             velocity_curve: 0,
@@ -52,7 +62,8 @@ impl Settings {
 
     pub const fn defaults() -> Self {
         Self {
-            tandem: [0, 0, 3, 7],
+            tandem: DEFAULT_TUNING,
+            tandem_presets: [[0; 4]; PRESETS],
             brightness: 7,
             velocity_enabled: 1,
             velocity_curve: 1,
@@ -65,10 +76,9 @@ impl Settings {
     }
 
     fn sanitize(&mut self) {
-        self.tandem[0] %= 12;
-        self.tandem[1] %= 3;
-        self.tandem[2] = self.tandem[2].min(8);
-        self.tandem[3] = self.tandem[3].clamp(1, 8);
+        if !valid_tuning(self.tandem) {
+            self.tandem = DEFAULT_TUNING;
+        }
         if self.brightness > 7 {
             self.brightness = 7;
         }
@@ -139,11 +149,17 @@ impl Settings {
             }
         }
 
-        if out.len() >= STORAGE_SIZE {
-            out[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 4].copy_from_slice(b"TND1");
-            out[SETTINGS_WIRE_SIZE + 4..SETTINGS_WIRE_SIZE + 8].copy_from_slice(&self.tandem);
-            let crc = crc32(&out[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 8]);
-            out[SETTINGS_WIRE_SIZE + 8..STORAGE_SIZE].copy_from_slice(&crc.to_le_bytes());
+        let tunings = core::iter::once(&self.tandem).chain(self.tandem_presets.iter());
+        for (record, tuning) in out[SETTINGS_WIRE_SIZE..]
+            .chunks_exact_mut(TUNING_SIZE)
+            .zip(tunings)
+        {
+            if valid_tuning(*tuning) {
+                record[..4].copy_from_slice(b"TND1");
+                record[4..8].copy_from_slice(tuning);
+                let crc = crc32(&record[..8]);
+                record[8..].copy_from_slice(&crc.to_le_bytes());
+            }
         }
         let crc = crc32(&out[SETTINGS_DATA_OFFSET..SETTINGS_WIRE_SIZE]);
         out[SETTINGS_CRC_OFFSET..SETTINGS_DATA_OFFSET].copy_from_slice(&crc.to_le_bytes());
@@ -170,14 +186,17 @@ impl Settings {
             }
         }
 
-        if input.len() >= STORAGE_SIZE
-            && &input[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 4] == b"TND1"
+        let tunings =
+            core::iter::once(&mut settings.tandem).chain(settings.tandem_presets.iter_mut());
+        for (record, tuning) in input[SETTINGS_WIRE_SIZE..]
+            .chunks_exact(TUNING_SIZE)
+            .zip(tunings)
         {
-            let crc = crc32(&input[SETTINGS_WIRE_SIZE..SETTINGS_WIRE_SIZE + 8]);
-            if input[SETTINGS_WIRE_SIZE + 8..STORAGE_SIZE] == crc.to_le_bytes() {
-                settings
-                    .tandem
-                    .copy_from_slice(&input[SETTINGS_WIRE_SIZE + 4..SETTINGS_WIRE_SIZE + 8]);
+            if &record[..4] == b"TND1" && record[8..] == crc32(&record[..8]).to_le_bytes() {
+                let value = [record[4], record[5], record[6], record[7]];
+                if valid_tuning(value) {
+                    *tuning = value;
+                }
             }
         }
         settings.sanitize();

@@ -1,0 +1,192 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only | Copyright 2026 Jason Maitland -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2390e7c4' d='M8 0L16 8 8 16 0 8Z'/%3E%3C/svg%3E">
+<title>Tandem · Launchpad X</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111416;color:#f1f1e9;font:16px/1.5 system-ui,sans-serif}
+main{display:grid;align-items:center;grid-template-columns: minmax(270px,340px) min(56vw,85vh,680px);gap:clamp(25px,5vw,84px);min-height:100svh;width:fit-content;margin:auto;padding:26px}
+.eyebrow,small,.state{font:600 11px/1.6 ui-monospace,monospace;letter-spacing:1.6px;text-transform:uppercase}
+.eyebrow{color:#90e7c4;display:flex;gap:10px;align-items:center}
+.mark{display:inline-block;width:17px;height:17px;border:5px double currentColor;transform:rotate(45deg)}
+h1{margin:16px 0 4px;font-size:clamp(48px,6vw,72px);line-height:1.08;font-weight:600;letter-spacing:-.06em}
+p{margin:10px 0;color:#b7c0c1;font-size:15px}
+b{color:#f8f8ed;font-weight:600}
+.info{padding:21px 0;margin:24px 0;border-block:1px solid #363d3e}
+h2{font-size:25px;line-height:1.2;margin:4px 0 7px;letter-spacing:-.04em}
+#summary{color:#acb9ba;font-size:14px}
+#notes{min-height:25px;color:#94eace;font:16px/1.6 ui-monospace,monospace;margin-top:12px}
+.state{color:#8d999b}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin:21px 0}
+button{cursor:pointer;font:inherit;font-weight:600;background:#292f31;color:inherit;border:0;border-radius:9px;padding:10px 17px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:focus-visible{outline:2px solid white;outline-offset:3px}
+#editor{background:#a5efd0;color:#12211b}
+#editor[aria-pressed=true]{background:#ffd899}
+#help{font-size:14px;min-height:87px}
+small{display:block;font-size:10px;color:#8e9b9d;letter-spacing:1px}
+#board{display:grid;grid-template-columns:repeat(9,1fr);aspect-ratio:1;grid-template-rows:repeat(9,1fr);gap:1.05%;background:#080a0c;box-shadow:0 2px 0 #33383b inset,0 22px 48px #0006;border-radius:4%;padding:3.4%;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+#board button{font-size:clamp(10px,1.2vw,15px);padding:0;touch-action:none;border-radius:14%;border:1px solid #ffffff18;line-height:1.05;letter-spacing:-.03em}
+#board .edge{border-radius:50%;font-size:clamp(10px,1vw,13px);box-shadow:inset 0 -2px 4px #0002}
+#board .arrow{font-size:clamp(16px,2vw,22px)}
+#board button.hit{outline:2px solid #fff;outline-offset:-3px}
+#board .unused{background:transparent;color:#778386;display:grid;place-items:center}
+#board .tiny{font-size:clamp(8px,1vw,12px)}
+@media(max-width:970px){main{grid-template-columns:minmax(240px,290px) minmax(370px,1fr);gap:24px;width:100%}}
+@media(max-width:710px){main{display:flex;flex-direction:column;padding:18px 12px 24px;gap:14px;justify-content:center;max-width:550px}article,#board{width:100%}h1{font-size:40px;margin:8px 0}.intro{display:none}.info{padding:10px 0;margin:10px 0}h2{font-size:23px;margin:0}#notes{margin-top:4px;min-height:22px;font-size:14px}.actions{margin:12px 0}#help{min-height:0;font-size:13px}small{font-size:9px}.state{display:none}.desktop{display:none}button{padding:8px 13px;font-size:14px}#board .edge{font-size:clamp(8px,2.3vw,11px)}#board .arrow{font-size:17px}#board .tiny{font-size:clamp(7px,2.1vw,10px)}}
+</style>
+<main>
+<article>
+<div class="eyebrow"><span class="mark"></span> Launchpad X &nbsp; / &nbsp; CoreFW</div>
+<h1>Tandem</h1>
+<p class="intro">Play the firmware before you plug in. A browser synth voices the MIDI from Tandem.</p>
+<div class="info">
+<div class="state" id="state">Playing surface</div>
+<h2 id="key">Loading…</h2>
+<div id="summary"></div><div id="notes"></div>
+</div>
+<div class="actions"><button id="editor">Edit tuning</button><button id="panic">Stop all</button><button id="restart">Restart</button></div>
+<p id="help"></p>
+<small>Offline preview · Presets last until reload</small>
+</article>
+<section id="board" aria-label="Launchpad X playing surface"></section>
+</main>
+<script type="module">
+'use strict';
+const $=id=>document.getElementById(id);
+const engine=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob('__FIRMWARE__'),c=>c.charCodeAt(0)))).exports;
+const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const note=n=>names[n%12]+(Math.floor(n/12)-1);
+const scales=['Major','Natural minor','Chromatic','Dorian','Mixolydian','Harmonic minor','Minor pentatonic','Major pentatonic'];
+const short=['Maj','Min','Chr','Dor','Mix','Hm','Min P','Maj P'];
+const layouts=['Split · shared rows','Split · separate rows','Split · chords left, melody right'];
+const keys=[11,21,12,22,13,14,24,15,25,16,26,17];
+const chords=['Scale','I','II','III','IV','V','VI','VII'];
+const upper=['↑','↓','←','→','Setup','Hold','Custom','Stop'];
+const titles=['Octave up','Octave down','Semitone down','Semitone up','CoreFW setup is hardware only','Note · toggle Hold','Tap for next scale or hold to edit','Capture MIDI · stop all and save'];
+const pads=new Map(),voices=new Map(),touches=new Map();
+let audio,master,editing=false,locked=false,last=performance.now(),lastLights='';
+function unlock(){
+    if(!audio){
+        audio=new (window.AudioContext||window.webkitAudioContext)();
+        master=audio.createDynamicsCompressor(); master.connect(audio.destination);
+    }
+    if(audio.state==='suspended')audio.resume();
+}
+function sound(status,n,v){
+    const voice=voices.get(n),t=audio?.currentTime||0;
+    if(status===128 && voice){
+        voice.g.gain.setTargetAtTime(0,t,.04);voice.osc.stop(t+.25);voices.delete(n);
+    }else if(status===144){
+        const osc=audio.createOscillator(),g=audio.createGain(),level=.07*v/127;
+        osc.type='triangle';osc.frequency.value=440*Math.pow(2,(n-69)/12);
+        g.gain.value=0;g.gain.setTargetAtTime(level,t,.008);
+        osc.connect(g);g.connect(master);osc.start();voices.set(n,{osc,g,level});
+    }else if(status===160&&voice){
+        voice.g.gain.setTargetAtTime(voice.level*(1+v/127),t,.02);
+    }
+}
+function editorLabel(a,c){
+    if(keys.includes(a))return names[keys.indexOf(a)];
+    if(a>=81)return engine.tuning(c)?'Play '+c:'—';
+    if(a>=71)return 'Save '+c;
+    if(a>=61)return 'Oct '+c;
+    if(a>=51)return ['Split','4 + 4','Lead'][c-1]||'';
+    if(a>=41)return 'Row '+c;
+    if(a>=31)return short[c-1];
+    return '';
+}
+function render(){
+    for(let msg; (msg=engine.next_midi());)sound(msg>>16,msg>>8&255,msg&255);
+    const config=engine.tuning(0),root=config&255,scale=config>>8&255,oct=config>>16&255,layout=config>>24;
+    const chord=chords.findIndex((_,i)=>engine.light(19+i*10)===0x0c3024);
+    const hold=engine.light(96)===0x0c3c24;
+    editing=engine.light(97)===0x3f3f3f;
+    $('key').textContent=names[root]+oct+' · '+scales[scale];
+    $('summary').textContent=(layouts[layout-9]||'Row step '+layout)+'  /  '+chords[chord]+'  /  '+(hold?'Hold':'Tap');
+    $('state').textContent=editing?'Tuning editor':'Playing surface';
+    $('notes').textContent=[...voices.keys()].sort((a,b)=>a-b).map(note).join('  ')||'Ready to play';
+    $('editor').textContent=editing?'Play pads':'Edit tuning';
+    $('editor').setAttribute('aria-pressed',String(editing));
+    const help=editing?
+        'Pick a key and scale on the bottom three rows. <b>Lead</b> keeps melody on the right. Hold a <b>Save</b> pad for 0.6 s, then use the top row to recall.':
+        'Tap <b>Hold</b>, then play both halves. Pick a chord on the right edge. Drag up on a pad for pressure.<span class="desktop"> Use <b>A–K</b> and <b>Q–I</b> for the first two rows, <b>1–8</b> for chords.</span>';
+    if($('help').innerHTML!==help)$('help').innerHTML=help;
+    for(const [a,b] of pads){
+        const row=Math.floor(a/10),col=a%10,edge=row===9||col===9;
+        const rgb=engine.light(a),channels=[rgb>>16,rgb>>8&255,rgb&255];
+        const max=Math.max(...channels);
+        const colors=channels.map(x=>Math.min(255,Math.round(16+239*Math.pow(x/63,.7))));
+        b.style.backgroundColor=max?'rgb('+colors.join(',')+')':'#1b2023';
+        const lightness=colors.reduce((sum,x,i)=>sum+[.2126,.7152,.0722][i]*Math.pow(x/255,2.2),0);
+        b.style.color=lightness>.2?'#090e0f':max?'#ffffff':'#96a4a8';
+        if(!edge){
+            const n=engine.label((row-1)*8+col-1,chord);
+            b.textContent=editing?editorLabel(a,col):n<0?'':note(n);
+            b.classList.toggle('tiny',editing);
+            b.title='Pad '+a+' · '+(b.textContent||'Off');
+        }
+    }
+    lastLights=signature();
+}
+const signature=()=>[97,98,71,72,73,74,75,76,77,78].map(i=>engine.light(i)).join(',');
+function clock(){
+    const now=performance.now(),ms=Math.floor(now-last);
+    if(ms>0){engine.advance(Math.min(ms,2000));last+=ms;}
+    if(signature()!==lastLights)render();
+}
+function input(a,v,p=false){clock();engine.surface(a,v,p);render();}
+function tap(a){input(a,88);input(a,0);}
+function down(id,a,y){
+    if(touches.has(id)||[...touches.values()].some(t=>t.a===a))return;
+    unlock();touches.set(id,{a,y});pads.get(a).classList.add('hit');
+    if(a===97&&locked){locked=false;input(97,0);}else input(a,88);
+}
+function up(id){
+    const touch=touches.get(id);if(!touch)return;
+    touches.delete(id);pads.get(touch.a).classList.remove('hit');input(touch.a,0);
+}
+for(let r=9;r>=1;r--)for(let c=1;c<=9;c++){
+    const a=10*r+c;
+    if(a===99){const badge=document.createElement('div');badge.className='unused';badge.textContent='✧';$('board').append(badge);continue;}
+    const b=document.createElement('button');pads.set(a,b);$('board').append(b);
+    b.id='pad'+a;
+    if(r===9||c===9){
+        b.className='edge'+(a<=94&&a>=91?' arrow':'');
+        b.textContent=r===9?upper[c-1]:chords[r-1];
+        b.title=r===9?titles[c-1]:'Select '+chords[r-1];
+    }
+    if(a===95){b.disabled=true;continue;}
+    b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);down(e.pointerId,a,e.clientY);};
+    b.onpointermove=e=>{
+        const t=touches.get(e.pointerId);
+        if(t&&t.a===a&&r<9&&c<9)input(a,Math.min(127,Math.max(0,Math.round((t.y-e.clientY)*2))),true);
+    };
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>up(e.pointerId);
+    b.oncontextmenu=e=>e.preventDefault();
+    b.onclick=e=>{if(e.detail===0){unlock();tap(a);}};
+}
+const keyboard={Space:96,Escape:98,ArrowUp:91,ArrowDown:92,ArrowLeft:93,ArrowRight:94,ShiftLeft:97};
+for(let i=0;i<8;i++){
+    keyboard['Key'+'ASDFGHJK'[i]]=11+i;keyboard['Key'+'QWERTYUI'[i]]=21+i;keyboard['Digit'+(i+1)]=19+i*10;
+}
+window.onkeydown=e=>{
+    if(!keyboard[e.code]||e.metaKey||e.ctrlKey||e.altKey)return;
+    e.preventDefault();if(!e.repeat)down(e.code,keyboard[e.code],0);
+};
+window.onkeyup=e=>up(e.code);
+$('editor').onclick=()=>{
+    unlock();
+    if(editing){input(97,0);locked=false;}
+    else{input(97,88);engine.advance(300);locked=true;render();}
+};
+function stop(){for(const id of [...touches.keys()])up(id);tap(98);}
+$('panic').onclick=stop;
+$('restart').onclick=()=>{stop();locked=false;engine.boot();render();};
+window.addEventListener('blur',stop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+engine.boot();render();setInterval(clock,20);
+</script>
+</html>

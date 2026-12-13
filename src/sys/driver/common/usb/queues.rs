@@ -7,6 +7,11 @@ use super::midi::{SysexMessage, UsbMidiPacket};
 
 pub const MIDI_RX_QUEUE_SIZE: usize = 1025;
 pub const SYSEX_RX_QUEUE_SIZE: usize = 5;
+// A full Tandem retune can release 64 pitches, play 64 and restore
+// pressure on all 64. Allow another 64 packets plus the ring sentinel.
+#[cfg(feature = "launchpad-x")]
+pub const MIDI_TX_QUEUE_SIZE: usize = 257;
+#[cfg(not(feature = "launchpad-x"))]
 pub const MIDI_TX_QUEUE_SIZE: usize = 64;
 
 pub struct Ring<T, const N: usize> {

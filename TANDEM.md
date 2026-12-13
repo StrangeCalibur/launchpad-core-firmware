@@ -1,33 +1,73 @@
 # Tandem for Launchpad X
 
-This fork adds an on-device Tandem playing mode and the stock MIDI messages used by Calidaw on Mac and iPhone. It is experimental firmware awaiting physical Launchpad X qualification.
+Play harmony with the left hand and keep a melody going with the right. The Launchpad runs the note mapping, latching, pressure and tuning controls itself. Connect its MIDI port to a synth or DAW for sound.
 
-The Launchpad X boots into Tandem. The first layout is C major, starting at MIDI note 48, with eight columns and overlapping rows. Notes use Calidaw pitch colours. Press velocity and polyphonic pressure are sent over the MIDI USB port. A USB host and sound generator are required.
+This is experimental firmware for **Launchpad X**. Physical USB, pad response, flash installation and recovery still need verification.
 
-| Control | Action |
+## First play
+
+A fresh install opens in C major in **Lead**. Both sides use four columns. The left side starts at C1 and the right at C3. Moving up one row advances three scale steps, sharing a note with the row below. All 64 pads play in this starting layout. Previously saved tunings take precedence.
+
+1. Press **Note** for Hold. Select **I** on the right edge, one button up from the bottom.
+2. Tap the first three pads along the bottom. They latch C1, E1 and G1.
+3. Tap the sixth pad for D3. Choose **V**, then **IV**, then **I**. D3 stays put as the harmony changes. Common notes keep sounding without a second attack.
+4. Tap a lit held pad to unlatch it. **Capture MIDI** stops everything.
+
+When a pitch has multiple pads, one MIDI note sounds until the last pad lets go. The strongest live pressure controls that pitch. Pressing harder brightens the pad. A latched note stays dimmer when you lift your finger. CoreFW velocity settings and off, polyphonic or channel pressure apply in Tandem.
+
+| Physical control | In Tandem |
 | --- | --- |
-| Up / Down | Octave up / down |
-| Left / Right | Root down / up one semitone |
-| Note | Toggle Tap / Hold, releasing latched notes when leaving Hold |
-| Custom | Cycle major, natural minor and chromatic |
-| Right edge, bottom button | Scale notes |
-| Right edge, remaining seven | Diatonic triads I through VII in major or minor |
-| Capture MIDI | Release every note and save the current tuning |
-| Hold Session for half a second | CoreFW setup |
-| Setup pad 14 | Select Tandem |
+| Up / Down | Move an octave, within octaves 0–8 |
+| Left / Right | Transpose by one semitone, including across B and C |
+| Note | Toggle Hold. Turning Hold off leaves fingers still touching the grid playing |
+| Custom, tap | Cycle through eight scales |
+| Custom, hold for 0.3 s | Show tuning controls until you let go |
+| Bottom right-edge button | Return to scale notes |
+| Other right-edge buttons, bottom to top | Select degrees I–VII. Dark buttons are unavailable |
+| Capture MIDI | Stop every voice and write pending tuning changes |
+| Session, hold for 0.5 s | Enter CoreFW Setup. Select pad 14 on the initial page and press Session to return to Tandem |
 
-Changing tuning or chord releases sounding notes before the layout changes. Tuning is saved after one second without a further tuning change, on Capture MIDI, and when leaving Tandem. Hold and chord selection are session state. The existing settings and palettes retain their original byte offsets and checksum. Tandem tuning uses a separate versioned, checksummed extension. Old settings load with Tandem defaults.
+Seven-note scales use diatonic triads. The two pentatonic scales offer five three-note shapes built by skipping a scale step between notes. Chromatic has no chord selection. Pads outside MIDI 0–127 go dark and any note on them is released.
 
-Calidaw queries the current mode on the musical MIDI port and enables Programmer mode. Pads then send their physical addresses, edge buttons send CC messages, and Calidaw owns the note layout and LEDs. The stock mode restore message returns to Tandem and releases held input. While Calidaw owns the surface, holding Session continues to act as a Calidaw button. Reconnect through Calidaw after a USB disconnect.
+## Tuning and eight presets
 
-## Build and verify
+Keep **Custom** down until it turns white. Count rows from the bottom and columns from the left. Release Custom to return to the playing surface.
 
-Install stable Rust with the thumbv7em-none-eabihf target, rust-src and llvm-tools components. Run `cargo lpx` to build `build/core-launchpad-x.syx`. Run `sh tools/test-tandem.sh` for the host contract test. The test compiles the real application dispatcher, Tandem mode, Programmer mode, settings and LED parser against a simulated hardware driver. It checks tuning, pressure, overlapping-note ownership, Tap/Hold cleanup, mode queries and restoration, buttons, RGB, pulse and saved settings.
+| Row | From left to right |
+| --- | --- |
+| 8 | Recall slots 1–8. Empty slots are dim. White means the stored tuning matches |
+| 7 | Hold the pad under a slot for 0.6 s to store or replace it. Release early to cancel |
+| 6 | Octave 1–8. The bar shows the current octave. Use Down from 1 for octave 0 |
+| 5 | Split with overlapping rows, Split without overlap, Lead |
+| 4 | Use the full eight columns, advancing by 1–8 scale steps per row. Choose column 7 for the original layout |
+| 3 | Major, natural minor, chromatic, Dorian, Mixolydian, harmonic minor, minor pentatonic, major pentatonic |
+| 2 | Sharps C♯, D♯, F♯, G♯ and A♯ above their natural keys |
+| 1 | C, D, E, F, G, A, B |
 
-The fork adds these changes to upstream commit 9fdc7bc54abac5e450be3cc5555b65b6522055e3. The first increment has three scales and fixed eight-by-eight geometry. Calidaw continues to supply its full workspace layout while connected.
+**Split** changes both sides with the chord buttons. **Lead** changes only the four left columns. In all split layouts, the left side sits two octaves below the right in scale mode. Key, scale, octave and layout are stored. Hold and chord are session controls.
 
-Physical USB operation, pad response, LED colour accuracy, flash installation and stock restoration require testing on the incoming unit. First record its stock firmware and test it with Calidaw on both hosts. Novation's documented bootloader entry is Capture MIDI held while connecting USB. Components offers stock firmware reinstallation from that bootloader.
+An amber Capture light means a write is pending. Leave the editor and allow one quiet second, use Capture MIDI, or leave Tandem before unplugging. During playing, automatic writes wait so a flash erase cannot interrupt a phrase. The active tuning retains the original TND1 offset and checksum. Each preset has a separate checksum following that record. Existing CoreFW palette and settings offsets are unchanged.
 
-[Novation firmware restoration](https://support.novationmusic.com/hc/en-gb/articles/360002211360-Updating-firmware-using-Novation-Components)
+## Calidaw on Mac and iPhone
 
-This fork retains CoreFW's GPL-3.0-only license and copyright notices. Tandem modifications are Copyright 2026 Jason Maitland.
+Connect from Tandem or during startup. Finish CoreFW Setup or palette editing first. Calidaw requests Programmer mode on the musical MIDI port. A request during startup ends the animation before the first LED frame. The firmware releases local voices and hands the pads to the app. Calidaw now chooses the layout, controls and lights. Session acts as a Calidaw button. The normal mode restore command releases held inputs and returns to Tandem. Reconnect through Calidaw after losing USB.
+
+## Offline playing preview
+
+Install the Rust target with `rustup target add wasm32-unknown-unknown`. Run `sh tools/build-tandem-preview.sh` and open `build/tandem.html` in a browser. This compiles the Tandem Rust application and simulated MIDI, LED and flash driver to WebAssembly. The page needs no server, hardware, MIDI permission or network connection. A small browser synth plays the outgoing MIDI. Drag up for pressure. **Edit tuning** holds Custom for you. **Restart** simulates a clean restart. Reloading the page clears the simulated storage. CoreFW Setup and USB are outside the preview.
+
+| Computer key | Action |
+| --- | --- |
+| A S D F G H J K | Bottom pad row |
+| Q W E R T Y U I | Second pad row |
+| 1–8 | Scale, then I–VII |
+| Space / Escape | Toggle Hold / stop all |
+| Arrows / left Shift | Transpose / Custom |
+
+## Build and verification
+
+Use stable Rust with the thumbv7em-none-eabihf target, rust-src and llvm-tools components. Run `cargo lpx` for `build/core-launchpad-x.syx` and `build/lpx/manifest.json`. Run `sh tools/test-tandem.sh` for the firmware contract and USB regression suites. These run the real dispatcher, note and LED logic and USB packet handling against simulated hardware.
+
+Before a hardware trial, record the unit’s stock firmware and check both hosts with stock firmware. Verify the stock recovery path before installing an experimental image. Novation documents bootloader entry by holding Capture MIDI while connecting USB. [Novation firmware restoration](https://support.novationmusic.com/hc/en-gb/articles/360002211360-Updating-firmware-using-Novation-Components)
+
+This fork builds on CoreFW commit 9fdc7bc54abac5e450be3cc5555b65b6522055e3 and retains its GPL-3.0-only license and copyright notices. Tandem modifications are Copyright 2026 Jason Maitland.

@@ -95,6 +95,12 @@ impl AppHost {
 
         self.active_app_mut().on_exit();
 
+        #[cfg(feature = "no-setup-btn")]
+        {
+            // A Session hold started before a host takeover belongs to the old mode.
+            self.setup_hold_active = false;
+            self.setup_hold_ticks = 0;
+        }
         self.current = app;
 
         led::clear();
@@ -193,11 +199,18 @@ impl AppHost {
                 return;
             }
             if data.len() == 9 && data[8] == 0xf7 && data[7] <= 1 {
-                self.request_host_switch(if data[7] == 1 {
-                    AppId::Programmer
+                if data[7] == 1 && self.current == AppId::Boot {
+                    // The host sends a single initial RGB frame immediately after
+                    // selecting Programmer. Boot would discard that whole frame.
+                    self.pending_host_switch = None;
+                    self.switch(AppId::Programmer);
                 } else {
-                    AppId::Tandem
-                });
+                    self.request_host_switch(if data[7] == 1 {
+                        AppId::Programmer
+                    } else {
+                        AppId::Tandem
+                    });
+                }
                 return;
             }
         }

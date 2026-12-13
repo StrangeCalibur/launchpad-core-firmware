@@ -48,7 +48,10 @@ impl InitPage {
     }
 
     pub fn set_current_mode(&mut self, app: AppId) {
-        if matches!(app, AppId::Performance | AppId::Programmer | AppId::Daw) {
+        if matches!(
+            app,
+            AppId::Performance | AppId::Programmer | AppId::Daw | AppId::Tandem
+        ) {
             self.current_mode = app;
             self.selected_mode = None;
         }
@@ -68,6 +71,15 @@ impl InitPage {
 
     fn draw_mode_selector(&self) {
         let mode = self.active_mode();
+        #[cfg(feature = "launchpad-x")]
+        led::set(
+            14,
+            if mode == AppId::Tandem {
+                0xfc7dba
+            } else {
+                0x401828
+            },
+        );
         led::set(
             DAW_BUTTON,
             if mode == AppId::Daw {
@@ -160,7 +172,6 @@ impl Page for InitPage {
 
         self.text.draw();
         led::set(57, 0x100000);
-        led::set(14, 0xfc7dba);
         self.draw_mode_selector();
         self.draw_palette_selector();
     }
@@ -179,6 +190,7 @@ impl Page for InitPage {
                 self.selected_mode = Some(AppId::Performance);
                 self.draw_mode_selector();
             }
+            #[cfg(feature = "launchpad-x")]
             14 => {
                 self.selected_mode = Some(AppId::Tandem);
                 self.draw_mode_selector();
